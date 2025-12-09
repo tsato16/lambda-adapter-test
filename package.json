@@ -1,0 +1,15 @@
+{
+  "name": "lambda-web-adapter-node-app",
+  "version": "1.0.0",
+  "description": "Sample Node.js web app running on AWS Lambda via Lambda Web Adapter",
+  "main": "server.mjs",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}
+
+

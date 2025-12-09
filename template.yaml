@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Lambda Web Adapter + Node.js (Express) sample
+  - Lambda (container image)
+  - Lambda execution role
+  - Function URL
+  Note: ECR repository is managed by SAM automatically.
+  Deploy user should be created separately using create-deploy-user.sh
+
+Globals:
+  Function:
+    Timeout: 900
+    MemorySize: 1024
+    Architectures:
+      - x86_64
+    Tracing: PassThrough
+
+Parameters:
+  ProjectName:
+    Type: String
+    Default: test_deploy
+    Description: Base name for resources (Lambda function, IAM role, etc.)
+
+Resources:
+  ############################################
+  # Lambda 実行ロール
+  ############################################
+  # 注意: ECR リポジトリは SAM が自動的に作成・管理します
+  # テンプレート内で定義する必要はありません
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${ProjectName}-lambda-execution"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        # CloudWatch Logs 出力などの基本権限
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: !Sub "${ProjectName}-lambda-ecr-read"
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # ECR からイメージを pull する権限
+              - Effect: Allow
+                Action:
+                  - ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                # SAM が自動的に作成する ECR リポジトリからイメージを pull する権限
+                Resource: "*"
+
+  ############################################
+  # Lambda 関数（コンテナイメージ）
+  ############################################
+  WebAppFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Ref ProjectName
+      PackageType: Image
+      Role: !GetAtt LambdaExecutionRole.Arn
+      # イベントトリガーは Function URL のみを利用（スケジュールイベントは不要のため削除）
+    Metadata:
+      DockerTag: latest
+      DockerContext: .
+      Dockerfile: Dockerfile
+      # SAM build で ECR リポジトリ名を自動で合わせたい場合は samconfig で制御
+
+  ############################################
+  # Function URL
+  ############################################
+  WebAppFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !Ref WebAppFunction
+
+  WebAppFunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref WebAppFunction
+      Principal: "*"
+      Action: lambda:InvokeFunctionUrl
+      FunctionUrlAuthType: NONE
+
+Outputs:
+  FunctionName:
+    Description: Lambda function name
+    Value: !Ref WebAppFunction
+
+  FunctionUrl:
+    Description: Lambda Function URL
+    Value: !GetAtt WebAppFunctionUrl.FunctionUrl
